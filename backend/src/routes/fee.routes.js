@@ -9,10 +9,19 @@ import { requireAdmin } from '../middleware/auth.js';
 
 const router = Router();
 
-const razorpay = new Razorpay({
-  key_id: process.env.RAZORPAY_KEY_ID,
-  key_secret: process.env.RAZORPAY_KEY_SECRET,
-});
+let razorpay = null;
+function getRazorpay() {
+  if (razorpay) return razorpay;
+  const key_id = process.env.RAZORPAY_KEY_ID;
+  const key_secret = process.env.RAZORPAY_KEY_SECRET;
+  if (!key_id || !key_secret) {
+    const err = new Error('Payment gateway not configured');
+    err.status = 500;
+    throw err;
+  }
+  razorpay = new Razorpay({ key_id, key_secret });
+  return razorpay;
+}
 
 router.post(
   '/order',
@@ -22,7 +31,7 @@ router.post(
     const errors = validationResult(req);
     if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
     const { amount, rollNo } = req.body;
-    const order = await razorpay.orders.create({ amount, currency: 'INR', receipt: `fee_${rollNo}_${Date.now()}` });
+    const order = await getRazorpay().orders.create({ amount, currency: 'INR', receipt: `fee_${rollNo}_${Date.now()}` });
     const payment = await FeePayment.create({ rollNo, amount: amount / 100, currency: 'INR', razorpayOrderId: order.id, status: 'created' });
     res.json({ orderId: order.id, amount: order.amount, currency: order.currency, paymentId: payment._id });
   }
